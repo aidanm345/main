@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Postdeck</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%231f6b55'/%3E%3Cpath d='M4 5h8M4 8h8M4 11h5' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E">
+<style nonce="__NONCE__">
+:root{color-scheme:light dark;--bg:#f3f5f4;--card:#fff;--ink:#17211d;--dim:#5a6862;--line:#d9e0dc;--soft:#e8eeeb;--accent:#1f6b55;--on:#fff;--series:#2a8c6f;--bad:#a8322a;--badbg:#fbeae8;--warn:#7a5200;--warnbg:#fbf1da}
+@media(prefers-color-scheme:dark){:root{--bg:#121715;--card:#1a211e;--ink:#e8eeeb;--dim:#9babA4;--line:#2e3833;--soft:#242d29;--accent:#6cc5a7;--on:#0e1a15;--series:#4fae90;--bad:#f0978f;--badbg:#3a201e;--warn:#e8c06a;--warnbg:#352b15}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{font-size:1.5rem;line-height:1.2;margin:0;letter-spacing:-.01em}h2{font-size:1.05rem;margin:0 0 .6rem}p{margin:0 0 .7rem}a{color:var(--accent)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:.45rem .85rem;min-height:38px;white-space:nowrap}
+button:hover{background:var(--soft)}button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}button.main:hover{filter:brightness(1.08)}
+button.quiet{border-color:transparent;background:none}button.quiet:hover{background:var(--soft)}button.danger{color:var(--bad)}
+input:not([type=checkbox]),select,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:.5rem .65rem;min-height:38px}
+textarea{resize:vertical;min-height:8rem}label{display:block;font-weight:600;font-size:.9rem;margin-bottom:.8rem}label>input,label>select,label>textarea{font-weight:400;margin-top:.25rem}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.shell{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:100vh}
+nav{padding:1.3rem .8rem;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:.2rem;position:sticky;top:0;height:100vh}
+nav b{font-size:1.1rem;padding:0 .7rem 1rem}nav a{color:var(--ink);text-decoration:none;padding:.5rem .7rem;border-radius:7px}nav a:hover{background:var(--soft)}nav a[aria-current]{background:var(--soft);font-weight:600}
+nav form{margin-top:auto}
+main{padding:1.5rem clamp(1rem,3vw,2.2rem) 4rem;max-width:1180px;width:100%}
+.bar{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:1.2rem}.bar h1{margin-right:auto}
+.dim{color:var(--dim)}.sm{font-size:.86rem}.num{font-variant-numeric:tabular-nums}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1.1rem;margin-bottom:1.1rem;min-width:0}
+.note{padding:.65rem .85rem;border-radius:7px;background:var(--warnbg);color:var(--warn);margin-bottom:.8rem;white-space:pre-line}.note.bad{background:var(--badbg);color:var(--bad)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--line);gap:1px}
+.cal>div{background:var(--card);min-width:0}.cal .wd{padding:.35rem .5rem;font-size:.8rem;color:var(--dim)}
+.day{min-height:112px;padding:.35rem;display:flex;flex-direction:column;gap:.25rem}.day.out{background:var(--bg)!important}
+.day .d{align-self:flex-start;border:0;background:none;padding:0 .35rem;min-height:24px;font-size:.82rem;color:var(--dim)}.day.now .d{background:var(--accent);color:var(--on);font-weight:600}
+.chip{display:block;width:100%;text-align:left;border:0;border-radius:5px;background:var(--soft);padding:.2rem .4rem;min-height:0;font-size:.79rem;line-height:1.35;overflow:hidden;text-overflow:ellipsis}
+.chip.published{background:none;border:1px solid var(--line);color:var(--dim)}.chip.failed,.chip.partial{background:var(--badbg);color:var(--bad)}
+.row{display:flex;gap:.8rem;align-items:flex-start;padding:.75rem 0;border-top:1px solid var(--line)}.row:first-of-type{border-top:0}.row>.grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.av{width:38px;height:38px;border-radius:50%;background:var(--soft);object-fit:cover;flex:none;display:grid;place-items:center;font-weight:600;color:var(--dim)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:1.1rem}.tiles>div{background:var(--card);padding:.9rem 1.1rem}.tiles strong{display:block;font-size:1.65rem;font-weight:600;line-height:1.2}
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:1.1rem}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.9rem}th{font-weight:500;color:var(--dim);font-size:.82rem}th,td{padding:.5rem .7rem .5rem 0;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}
+dialog{width:min(720px,calc(100vw - 1.5rem));max-height:calc(100vh - 2rem);border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:1.3rem;overflow:auto}dialog::backdrop{background:#0007}
+.pick{display:flex;flex-wrap:wrap;gap:.45rem;margin-bottom:1rem}.pick label{margin:0;display:flex;gap:.45rem;align-items:center;font-weight:400;border:1px solid var(--line);border-radius:7px;padding:.35rem .65rem;cursor:pointer;min-height:38px}.pick label:has(:checked){border-color:var(--accent);background:var(--soft)}input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+.thumbs{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem}.thumbs figure{margin:0;position:relative}.thumbs img,.thumbs video{width:84px;height:84px;object-fit:cover;border-radius:7px;background:var(--soft);display:block}.thumbs button{position:absolute;top:3px;right:3px;min-height:26px;width:26px;padding:0;line-height:1}
+.over{color:var(--bad);font-weight:600}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 .9rem}
+code{font:.88em/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--soft);padding:.15rem .4rem;border-radius:5px;overflow-wrap:anywhere}ol{padding-left:1.2rem}li{margin-bottom:.4rem}
+details summary{cursor:pointer;margin-bottom:.6rem;color:var(--accent)}
+svg text{fill:var(--dim);font-size:11px}.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);padding:.3rem .55rem;border-radius:5px;font-size:.82rem;z-index:9}
+.toast{position:fixed;bottom:1.2rem;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:.6rem 1rem;border-radius:7px;max-width:90vw;z-index:20}
+@media(max-width:760px){.shell{display:block}nav{position:sticky;height:auto;flex-direction:row;padding:.4rem .5rem;border-right:0;border-bottom:1px solid var(--line);background:var(--bg);z-index:5}nav b,nav form{display:none}nav a{flex:1;text-align:center;padding:.6rem .2rem}
+.bar h1{flex-basis:100%}dialog .bar h1{flex-basis:auto}.two,.cols{grid-template-columns:minmax(0,1fr)}.cal{display:block;background:none;border:0}.cal .wd,.day.empty{display:none}.day{min-height:0;border-bottom:1px solid var(--line);padding:.6rem 0;background:none!important}.day .d::after{content:attr(data-long)}.day .d span{display:none}.chip{font-size:.95rem;padding:.5rem .65rem;min-height:40px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<nav aria-label="Main"><b>Postdeck</b><a href="#plan">Plan</a><a href="#results">Results</a><a href="#accounts">Accounts</a><a href="#claude">Claude</a>
+<form method="post" action="/logout"><button class="quiet dim">Sign out</button></form></nav>
+<main id="main" tabindex="-1"><p class="dim">Loading…</p></main>
+</div>
+<dialog id="dlg"></dialog>
+<div id="live" role="status"></div>
+<script nonce="__NONCE__">
+'use strict';
+const $ = s => document.querySelector(s);
+/** Build DOM. Text is always set as text, never parsed as HTML. */
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (k in e && !['list', 'form'].includes(k)) e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  e.append(...kids.flat(9).filter(x => x !== null && x !== undefined && x !== false));
+  return e;
+}
+const svg = (tag, props, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(props)) if (k === 'style') e.style.cssText = v; else e.setAttribute(k, v); e.append(...kids); return e; };
+async function api(path, method = 'GET', body, type) {
+  const raw = body instanceof Blob;
+  const r = await fetch('/api/' + path, { method, headers: { 'X-Postdeck': '1', ...(body && { 'Content-Type': raw ? type : 'application/json' }) }, body: raw ? body : body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: 'The server sent an unreadable reply. Try again.' }));
+  if (r.status === 401) location.reload();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+}
+function toast(t) { const e = h('div', { class: 'toast' }, t); $('#live').replaceChildren(e); setTimeout(() => e.remove(), 5000); }
+/** Run a click handler with the button disabled, and show what went wrong. */
+const busy = (fn, where) => async ev => {
+  ev.preventDefault(); const b = ev.submitter ?? ev.currentTarget, was = b.disabled; b.disabled = true;
+  try { await fn(ev); } catch (e) { if (where) where.replaceChildren(h('div', { class: 'note bad', role: 'alert' }, e.message)), where.scrollIntoView({ block: 'nearest' }); else toast(e.message); } finally { b.disabled = was; }
+};
+const fmt = n => n === null || n === undefined ? '–' : n < 10000 ? n.toLocaleString() : Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+const when = (iso, o) => new Intl.DateTimeFormat(undefined, { timeZone: S.tz, ...(o ?? { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) }).format(new Date(iso));
+const wall = ms => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: S.tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(ms).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
+const label = n => S.networks.find(x => x.id === n)?.label ?? n;
+const STATUS = { draft: 'Draft', scheduled: 'Scheduled', publishing: 'Publishing', processing: 'Publishing', pending: 'Waiting', published: 'Published', partial: 'Partly failed', failed: 'Failed' };
+const avatar = a => a.avatar ? h('img', { class: 'av', src: a.avatar, alt: '', referrerPolicy: 'no-referrer' }) : h('span', { class: 'av' }, a.handle.replace('@', '')[0]?.toUpperCase());
+const dlg = $('#dlg');
+function open(...kids) { dlg.replaceChildren(...kids.flat(9).filter(Boolean)); if (!dlg.open) dlg.showModal(); }
+dlg.addEventListener('click', e => { if (e.target === dlg && !dlg.dataset.dirty) dlg.close(); });
+dlg.addEventListener('cancel', e => { if (dlg.dataset.dirty && !confirm('Close without saving?')) e.preventDefault(); });
+dlg.addEventListener('close', () => { delete dlg.dataset.dirty; });
+
+let S, month = null;
+async function load() {
+  S = await api('state');
+  if (!S.tzSet) { S.tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; await api('settings', 'PUT', { tz: S.tz }); S.tzSet = true; }
+}
+
+// ---------- plan ----------
+async function plan() {
+  month ??= wall(Date.now()).slice(0, 7);
+  const [y, m] = month.split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1)), lead = (first.getUTCDay() + 6) % 7;
+  const count = Math.ceil((lead + new Date(Date.UTC(y, m, 0)).getUTCDate()) / 7) * 7, start = Date.UTC(y, m - 1, 1 - lead);
+  const [posts, drafts] = await Promise.all([api(`posts?from=${start - 864e5}&to=${start + (count + 1) * 864e5}`), api('posts?status=draft')]);
+  const byDay = {}; for (const p of posts) if (p.status !== 'draft' && p.scheduled_at) (byDay[wall(+new Date(p.scheduled_at)).slice(0, 10)] ??= []).unshift(p);
+  const today = wall(Date.now()).slice(0, 10), go = n => () => { month = new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); show(); };
+  const days = Array.from({ length: count }, (_, i) => {
+    const d = new Date(start + i * 864e5), key = d.toISOString().slice(0, 10), list = byDay[key] ?? [];
+    const long = d.toLocaleDateString(undefined, { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
+    return h('div', { class: `day${key === today ? ' now' : ''}${d.getUTCMonth() !== m - 1 ? ' out' : ''}${list.length ? '' : ' empty'}` },
+      h('button', { class: 'd', 'data-long': long, 'aria-label': `New post on ${long}`, onclick: () => compose(null, key) }, h('span', {}, d.getUTCDate())),
+      list.map(p => h('button', { class: `chip ${p.status}`, title: STATUS[p.status], onclick: () => view(p) }, `${when(p.scheduled_at, { hour: 'numeric', minute: '2-digit' })} `, ['failed', 'partial'].includes(p.status) && `${STATUS[p.status]}: `, p.text || 'Media only')));
+  });
+  return [
+    h('div', { class: 'bar' }, h('h1', {}, first.toLocaleDateString(undefined, { timeZone: 'UTC', month: 'long', year: 'numeric' })),
+      h('button', { 'aria-label': 'Previous month', onclick: go(-1) }, '←'), h('button', { onclick: () => { month = null; show(); } }, 'Today'), h('button', { 'aria-label': 'Next month', onclick: go(1) }, '→'),
+      h('button', { class: 'main', onclick: () => compose() }, 'New post')),
+    !S.accounts.length && h('div', { class: 'box' }, h('h2', {}, 'Connect an account to start'), h('p', {}, 'Bluesky and Mastodon take a minute. The others need a free developer app first, and Accounts walks you through it.'), h('a', { href: '#accounts' }, 'Go to Accounts')),
+    S.accounts.some(a => a.status !== 'ok') && h('div', { class: 'note' }, 'An account needs to be reconnected. ', h('a', { href: '#accounts' }, 'See Accounts')),
+    h('div', { class: 'cal' }, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => h('div', { class: 'wd' }, d)), days),
+    h('p', { class: 'dim sm', style: 'margin-top:.6rem' }, `Times are in ${S.tz.replaceAll('_', ' ')}.`),
+    drafts.length > 0 && h('section', { class: 'box' }, h('h2', {}, 'Drafts'), drafts.map(p => h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'clamp' }, p.text || 'Media only'), h('div', { class: 'dim sm' }, p.accounts.map(a => label(a.network)).join(', '), p.source === 'claude' && ', written by Claude')), h('button', { onclick: () => compose(p) }, 'Edit')))),
+  ];
+}
+function view(p) {
+  if (p.status === 'scheduled') return compose(p);
+  const err = h('div');
+  open(h('div', { class: 'bar' }, h('h1', {}, STATUS[p.status]), h('button', { class: 'quiet', onclick: () => dlg.close() }, 'Close')), err,
+    h('p', { style: 'white-space:pre-line' }, p.text), thumbs(p.media),
+    p.accounts.map(a => h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', {}, `${label(a.network)} ${a.handle}`), h('div', { class: 'sm ' + (a.status === 'failed' ? 'over' : 'dim') }, a.error ?? STATUS[a.status])), a.url && h('a', { href: a.url, target: '_blank', rel: 'noreferrer' }, 'Open post'))),
+    h('div', { class: 'bar', style: 'margin:1rem 0 0' },
+      p.accounts.some(a => a.status === 'failed') && h('button', { class: 'main', onclick: busy(async () => { if (p.accounts.some(a => a.error?.includes('may have gone out')) && !confirm('It may already be on the account. Have you checked that it isn\'t?')) return; await api(`posts/${p.id}/retry`, 'POST', {}); dlg.close(); toast('Trying again within a minute.'); show(); }, err) }, 'Retry failed'),
+      p.status !== 'publishing' && h('button', { class: 'quiet danger', onclick: busy(async () => { if (!confirm('Remove this from Postdeck? Anything already published stays on the network.')) return; await api(`posts/${p.id}`, 'DELETE'); dlg.close(); show(); }, err) }, 'Remove from list')));
+}
+const thumbs = (media, onremove) => h('div', { class: 'thumbs' }, media.map((m, i) => h('figure', {}, m.removed ? h('span', { class: 'dim sm' }, 'File no longer stored') : m.type.startsWith('video/') ? h('video', { src: m.url, muted: true, preload: 'metadata' }) : h('img', { src: m.url, alt: '' }), onremove && h('button', { type: 'button', 'aria-label': `Remove file ${i + 1}`, onclick: () => onremove(i) }, '×'))));
+
+/** Turn images into JPEGs under 950 KB, which every network accepts. */
+async function prepare(file) {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
+  const bmp = await createImageBitmap(file).catch(() => null);
+  if (!bmp) throw new Error(`Your browser can't read ${file.name}. Save it as a JPEG or PNG first.`);
+  if (file.type === 'image/jpeg' && file.size < 950e3) return file;
+  let side = 2048, q = .9, out;
+  do {
+    const k = Math.min(1, side / Math.max(bmp.width, bmp.height)), c = h('canvas', { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) }), g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+    out = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+    if (q > .7) q -= .08; else side *= .8;
+  } while (out.size > 950e3);
+  return out;
+}
+function compose(p, day) {
+  if (!S.accounts.length) { location.hash = '#accounts'; return toast('Connect an account first.'); }
+  let media = (p?.media ?? []).filter(m => !m.removed);
+  const opts = p?.options ?? {}, dirty = () => { dlg.dataset.dirty = 1; };
+  const err = h('div'), files = h('div'), counts = h('p', { class: 'dim sm num' }), over = h('div'), extra = h('div', { class: 'cols' });
+  const text = h('textarea', { value: p?.text ?? '', oninput: () => { dirty(); tally(); } });
+  const boxes = S.accounts.map(a => h('input', { type: 'checkbox', value: a.id, checked: p ? p.accounts.some(t => t.account_id === a.id) : S.accounts.length === 1, onchange: () => { dirty(); sync(); } }));
+  const custom = Object.fromEntries((p?.accounts ?? []).filter(a => a.text !== undefined).map(a => [a.account_id, a.text]));
+  const chosen = () => S.accounts.filter((_, i) => boxes[i].checked);
+  const time = h('input', { type: 'datetime-local', value: p?.scheduled_at ? wall(+new Date(p.scheduled_at)) : day ? `${day}T09:00` : '', oninput: () => { dirty(); acts(); } });
+  const size = (n, t) => { if (['x', 'mastodon'].includes(n)) t = t.replace(/https?:\/\/\S+/g, 'x'.repeat(23)); return ['x', 'bluesky', 'mastodon'].includes(n) ? [...new Intl.Segmenter().segment(t)].length : t.length; };
+  const tally = () => counts.replaceChildren(...chosen().map(a => { const max = S.networks.find(n => n.id === a.network).maxText, n = size(a.network, custom[a.id] ?? text.value); return h('span', { class: n > max ? 'over' : '', style: 'margin-right:1rem;display:inline-block' }, `${label(a.network)} ${n}/${max}`); }));
+  const select = (name, title, items) => h('label', {}, title, h('select', { onchange: e => { opts[name] = e.target.value || undefined; dirty(); } }, items.map(([v, t]) => h('option', { value: v, selected: (opts[name] ?? '') === v }, t))));
+  function sync() {
+    tally();
+    const nets = new Set(chosen().map(a => a.network));
+    extra.replaceChildren(...[
+      nets.has('youtube') && h('label', {}, 'YouTube title', h('input', { value: opts.title ?? '', maxLength: 100, oninput: e => { opts.title = e.target.value || undefined; dirty(); } })),
+      nets.has('youtube') && select('youtube_privacy', 'YouTube visibility', [['', 'Public'], ['unlisted', 'Unlisted'], ['private', 'Private']]),
+      nets.has('instagram') && select('format', 'Instagram format', [['', 'Feed post or reel'], ['story', 'Story']]),
+      nets.has('tiktok') && select('tiktok_privacy', 'TikTok visibility', [['', 'Choose one'], ['PUBLIC_TO_EVERYONE', 'Everyone'], ['MUTUAL_FOLLOW_FRIENDS', 'Friends'], ['FOLLOWER_OF_CREATOR', 'Followers'], ['SELF_ONLY', 'Only me']]),
+    ].filter(Boolean));
+    over.replaceChildren(...(chosen().length < 2 ? [] : [h('details', { open: Object.keys(custom).length > 0 }, h('summary', {}, 'Change the wording for one account'),
+      chosen().map(a => h('label', {}, `${label(a.network)} ${a.handle}`, h('textarea', { style: 'min-height:4.5rem', placeholder: 'Same as above', value: custom[a.id] ?? '', oninput: e => { if (e.target.value) custom[a.id] = e.target.value; else delete custom[a.id]; dirty(); tally(); } }))))]));
+  }
+  const showFiles = () => files.replaceChildren(thumbs(media, i => { media.splice(i, 1); dirty(); showFiles(); }));
+  const pick = h('input', { type: 'file', multiple: true, accept: 'image/*,video/mp4,video/quicktime', hidden: true, onchange: async () => {
+    add.disabled = true; err.replaceChildren(); dirty();
+    try { for (const f of pick.files) { add.textContent = `Uploading ${f.name}…`; const b = await prepare(f); media.push(await api('media', 'POST', b, b.type)); showFiles(); } }
+    catch (e) { err.replaceChildren(h('div', { class: 'note bad', role: 'alert' }, e.message)); }
+    add.disabled = false; add.textContent = 'Add photo or video'; pick.value = '';
+  } });
+  const add = h('button', { type: 'button', onclick: () => pick.click() }, 'Add photo or video');
+  const save = (w, done) => busy(async () => {
+    const ids = chosen().map(a => a.id);
+    const r = await api(p ? `posts/${p.id}` : 'posts', 'POST', { text: text.value, account_ids: ids, media_ids: media.map(m => m.id), text_overrides: Object.fromEntries(Object.entries(custom).filter(([k]) => ids.includes(k))), options: opts, when: w() });
+    dlg.close(); show();
+    if (['failed', 'partial'].includes(r.post.status)) view(r.post); else toast([done, ...r.warnings].join(' '));
+  }, err);
+  const bar = h('div', { class: 'bar', style: 'margin:.4rem 0 0' });
+  const acts = () => bar.replaceChildren(...[
+    time.value ? h('button', { class: 'main', onclick: save(() => time.value, 'Scheduled.') }, p?.status === 'scheduled' ? 'Save schedule' : 'Schedule') : h('button', { class: 'main', onclick: busy(async e => { if (confirm(`Publish to ${chosen().length} account${chosen().length === 1 ? '' : 's'} now?`)) await save(() => 'now', 'Published.')(e); }, err) }, 'Publish now'),
+    h('button', { onclick: save(() => 'draft', 'Draft saved.') }, p?.status === 'scheduled' ? 'Unschedule' : 'Save draft'),
+    p && h('button', { class: 'quiet danger', onclick: busy(async () => { if (!confirm('Delete this post?')) return; await api(`posts/${p.id}`, 'DELETE'); dlg.close(); show(); }, err) }, 'Delete'),
+  ].filter(Boolean));
+  open(h('div', { class: 'bar' }, h('h1', {}, p ? 'Edit post' : 'New post'), h('button', { class: 'quiet', onclick: () => { if (!dlg.dataset.dirty || confirm('Close without saving?')) dlg.close(); } }, 'Close')), err,
+    h('div', { class: 'pick', role: 'group', 'aria-label': 'Accounts' }, S.accounts.map((a, i) => h('label', {}, boxes[i], `${label(a.network)} ${a.handle}`))),
+    h('label', {}, 'Text', text), counts, over, files, h('p', {}, add, pick), extra,
+    h('label', {}, `When (${S.tz.replaceAll('_', ' ')})`, time, h('span', { class: 'dim sm', style: 'font-weight:400' }, 'Leave empty to publish now.')), bar);
+  showFiles(); sync(); acts(); text.focus();
+}
+
+// ---------- results ----------
+let days = 30, who = '';
+async function results() {
+  const d = await api(`analytics?days=${days}`), list = d.accounts.filter(a => a.available && (!who || a.account_id === who));
+  const sum = k => { const v = list.map(a => a[k]).filter(x => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
+  const change = sum('follower_change'), top = d.top_posts.filter(p => !who || list.some(a => a.handle === p.handle && a.network === p.network));
+  const shown = list.filter(a => a.history.length > 1).sort((a, b) => b.followers - a.followers);
+  const tile = (t, v, s) => h('div', {}, h('span', { class: 'dim sm' }, t), h('strong', {}, v), s && h('span', { class: 'dim sm' }, s));
+  return [
+    h('div', { class: 'bar' }, h('h1', {}, 'Results'),
+      h('select', { 'aria-label': 'Account', style: 'width:auto;max-width:100%', onchange: e => { who = e.target.value; show(); } }, h('option', { value: '' }, 'All accounts'), d.accounts.filter(a => a.available).map(a => h('option', { value: a.account_id, selected: who === a.account_id }, `${label(a.network)} ${a.handle}`))),
+      h('select', { 'aria-label': 'Period', style: 'width:auto', onchange: e => { days = +e.target.value; show(); } }, [7, 30, 90, 365].map(n => h('option', { value: n, selected: n === days }, n === 365 ? 'Last year' : `Last ${n} days`)))),
+    !list.length ? h('div', { class: 'box' }, h('h2', {}, 'No figures yet'), h('p', {}, 'Connect an account and its numbers show up here within a few minutes. LinkedIn doesn\'t share figures for personal profiles.')) : [
+      h('div', { class: 'tiles' }, tile('Followers', fmt(sum('followers')), change === null ? 'Change shows after a second day' : `${change >= 0 ? '+' : '−'}${fmt(Math.abs(change))} in this period`), tile('Posts', fmt(sum('posts'))), tile('Views', fmt(sum('views'))), tile('Likes, comments, shares, saves', fmt(sum('engagement')))),
+      shown.length > 0 && h('section', { class: 'box' }, h('h2', {}, `Followers on ${label(shown[0].network)} ${shown[0].handle}`), line(shown[0].history), shown.length > 1 && h('p', { class: 'dim sm' }, 'Showing your largest account. Pick another one above.')),
+      h('div', { class: 'two' },
+        h('section', { class: 'box' }, h('h2', {}, 'Top posts'), top.length ? top.slice(0, 6).map(p => h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'clamp' }, p.text || 'No text'), h('div', { class: 'dim sm num' }, `${label(p.network)}, ${when(p.published_at, { month: 'short', day: 'numeric' })}. ${[['views', p.views], ['likes', p.likes], ['comments', p.comments], ['shares', p.shares]].filter(x => x[1] !== null).map(([k, v]) => `${fmt(v)} ${k}`).join(', ')}`)), p.url && h('a', { href: p.url, target: '_blank', rel: 'noreferrer' }, 'Open'))) : h('p', { class: 'dim' }, 'No posts in this period.')),
+        h('section', { class: 'box' }, h('h2', {}, 'Best times to post'), d.best_times.slots.length ? [bars(d.best_times.slots), h('p', { class: 'dim sm' }, `Engagement compared with each account's own average, from ${d.best_times.based_on_posts} posts across all accounts. ${d.best_times.based_on_posts < 30 ? 'That is a small sample, so treat it as a hint.' : ''}`)] : h('p', { class: 'dim' }, 'This needs at least two posts in the same part of the week.'))),
+      h('section', { class: 'box scroll' }, h('h2', {}, 'By account'), h('table', { class: 'num' }, h('thead', {}, h('tr', {}, ['Account', 'Followers', 'Change', 'Posts', 'Views', 'Likes', 'Comments', 'Shares', 'Saves'].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, list.map(a => h('tr', {}, h('td', {}, `${label(a.network)} ${a.handle}`), ['followers', 'follower_change', 'posts', 'views', 'likes', 'comments', 'shares', 'saves'].map(k => h('td', {}, fmt(a[k])))))))),
+    ],
+  ];
+}
+const tip = h('div', { class: 'tip', hidden: true }); document.body.append(tip);
+const showTip = (e, t) => { tip.textContent = t; tip.hidden = false; tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = e.clientY - 34 + 'px'; };
+function line(pts) {
+  const W = Math.min(760, innerWidth - 70), H = 190, L = 48, R = 56, T = 12, B = 24, v = pts.map(p => p.followers);
+  const span = Math.max(...v) - Math.min(...v) || Math.max(2, Math.max(...v) * .02), raw = span / 3, mag = 10 ** Math.floor(Math.log10(raw)), step = Math.max(1, [1, 2, 5, 10].map(k => k * mag).find(s => s >= raw));
+  const lo = Math.max(0, Math.floor(Math.min(...v) / step) * step), hi = Math.max(lo + step, Math.ceil(Math.max(...v) / step) * step), t0 = Date.parse(pts[0].day), t1 = Date.parse(pts.at(-1).day);
+  const x = p => L + (Date.parse(p.day) - t0) / (t1 - t0) * (W - L - R), y = n => T + (hi - n) / (hi - lo) * (H - T - B), day = s => new Date(s).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric' });
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Followers from ${v[0]} on ${day(pts[0].day)} to ${v.at(-1)} on ${day(pts.at(-1).day)}`, style: 'width:100%;height:auto;display:block' });
+  for (let n = lo; n <= hi + step / 2; n += step) { const g = svg('text', { x: L - 8, y: y(n) + 4, 'text-anchor': 'end' }); g.textContent = fmt(n); s.append(svg('line', { x1: L, x2: W - R, y1: y(n), y2: y(n), stroke: 'var(--line)' }), g); }
+  s.append(svg('path', { d: pts.map((p, i) => `${i ? 'L' : 'M'}${x(p)},${y(p.followers)}`).join(''), fill: 'none', stroke: 'var(--series)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+  const e = pts.at(-1), dot = svg('circle', { cx: x(e), cy: y(e.followers), r: 4.5, fill: 'var(--series)', stroke: 'var(--card)', 'stroke-width': 2 }), hair = svg('line', { y1: T, y2: H - B, stroke: 'var(--dim)', visibility: 'hidden' });
+  const end = svg('text', { x: x(e) + 9, y: y(e.followers) + 4, style: 'fill:var(--ink);font-weight:600' }); end.textContent = fmt(e.followers);
+  const a = svg('text', { x: L, y: H - 6 }), b = svg('text', { x: W - R, y: H - 6, 'text-anchor': 'end' }); a.textContent = day(pts[0].day); b.textContent = day(e.day);
+  s.append(hair, dot, end, a, b);
+  s.addEventListener('pointermove', ev => { const r = s.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W, p = pts.reduce((m, q) => Math.abs(x(q) - px) < Math.abs(x(m) - px) ? q : m); for (const k of ['x1', 'x2']) hair.setAttribute(k, x(p)); hair.setAttribute('visibility', 'visible'); dot.setAttribute('cx', x(p)); dot.setAttribute('cy', y(p.followers)); showTip(ev, `${day(p.day)}: ${p.followers.toLocaleString()}`); });
+  s.addEventListener('pointerleave', () => { tip.hidden = true; hair.setAttribute('visibility', 'hidden'); dot.setAttribute('cx', x(e)); dot.setAttribute('cy', y(e.followers)); });
+  return s;
+}
+function bars(slots) {
+  const max = Math.max(...slots.map(s => s.vs_average)), hr = n => `${n % 12 || 12}${n % 24 < 12 ? 'am' : 'pm'}`;
+  return h('div', {}, slots.map(s => h('div', { style: 'display:grid;grid-template-columns:7.5rem 1fr;gap:.6rem;align-items:center;margin-bottom:.45rem', onpointermove: e => showTip(e, `${s.posts} posts`), onpointerleave: () => { tip.hidden = true; } },
+    h('span', { class: 'sm' }, `${s.weekday} ${hr(s.from_hour)}–${hr(s.to_hour)}`), h('span', { style: 'display:flex;align-items:center;gap:.5rem' }, h('span', { style: `height:14px;background:var(--series);border-radius:0 4px 4px 0;width:${s.vs_average / max * 75}%` }), h('span', { class: 'sm num' }, `${s.vs_average}×`)))));
+}
+
+// ---------- accounts ----------
+const GUIDE = {
+  instagram: { url: 'https://developers.facebook.com/apps/', id: 'Instagram app ID', secret: 'Instagram app secret', steps: ['Switch your Instagram account to Creator or Business in the Instagram app. It\'s free.', 'Create an app in Meta for Developers and add the Instagram product, using "API setup with Instagram login".', 'Under "Generate access tokens", add your account and generate a token. Paste it here. That is all your own account needs.'], more: 'To sign in with a button instead of a token, add the redirect address below in "Business login settings" and save the Instagram app ID and secret.' },
+  threads: { url: 'https://developers.facebook.com/apps/', id: 'Threads app ID', secret: 'Threads app secret', steps: ['Create an app in Meta for Developers with the "Access the Threads API" use case.', 'Add the threads_content_publish and threads_manage_insights permissions.', 'Add yourself as a Threads tester under App roles, then accept in Threads under Settings, Website permissions.', 'Use the User Token Generator in the use case\'s settings and paste the token here.'], more: 'To sign in with a button instead, add the redirect address below to the use case\'s settings and save the Threads app ID and secret.' },
+  facebook: { url: 'https://developers.facebook.com/apps/', id: 'App ID', secret: 'App secret', steps: ['Create a Meta app with the use case for managing a Page.', 'Add the pages_manage_posts, pages_read_engagement, pages_show_list and read_insights permissions.', 'Add Facebook Login and put the redirect address below in "Valid OAuth Redirect URIs".', 'Copy the App ID and secret from App settings, Basic. Posts from an app in development mode may be visible only to people with a role on it, so publish the app when you\'re ready.'] },
+  tiktok: { url: 'https://developers.tiktok.com/apps/', id: 'Client key', secret: 'Client secret', steps: ['Create an app in TikTok for Developers and add Login Kit and the Content Posting API, with Direct Post on.', 'Add the redirect address below to Login Kit.', 'Request the scopes user.info.profile, user.info.stats, video.list and video.publish.', 'Until TikTok audits the app, posts can only be visible to you.'], verify: true },
+  youtube: { url: 'https://console.cloud.google.com/apis/credentials', id: 'Client ID', secret: 'Client secret', steps: ['Create a Google Cloud project and turn on "YouTube Data API v3".', 'Set up the OAuth consent screen and add yourself as a test user.', 'Create an OAuth client of type "Web application" with the redirect address below.', 'While the project is in testing, Google signs you out every 7 days, and uploads stay private until Google audits the project.'] },
+  x: { url: 'https://console.x.com/', id: 'OAuth 2.0 Client ID', secret: 'OAuth 2.0 Client Secret', steps: ['Create an app in the X developer console and add credit. X charges for each post and each read.', 'Under user authentication, choose "Web App" with read and write access and add the redirect address below.', 'Copy the OAuth 2.0 Client ID and secret, not the API key.'] },
+  linkedin: { url: 'https://www.linkedin.com/developers/apps', id: 'Client ID', secret: 'Primary client secret', steps: ['Create an app. LinkedIn asks for a company page to attach it to.', 'Under Products, add "Share on LinkedIn" and "Sign In with LinkedIn using OpenID Connect".', 'Under Auth, add the redirect address below.', 'LinkedIn asks you to reconnect about every 60 days.'] },
+};
+const copy = t => h('button', { type: 'button', onclick: async () => { await navigator.clipboard.writeText(t); toast('Copied.'); } }, 'Copy');
+async function accounts() {
+  return [
+    h('div', { class: 'bar' }, h('h1', {}, 'Accounts')),
+    S.accounts.length > 0 && h('section', { class: 'box' }, h('h2', {}, 'Connected'), S.accounts.map(a => h('div', { class: 'row', style: 'align-items:center;flex-wrap:wrap' }, avatar(a), h('div', { class: 'grow' }, h('b', {}, a.handle), h('div', { class: 'dim sm' }, a.label), a.error && h('div', { class: 'over sm' }, a.status === 'reconnect' ? `Reconnect needed. ${a.error}` : a.error)),
+      a.status === 'reconnect' && h('button', { class: 'main', onclick: () => connect(S.networks.find(n => n.id === a.network)) }, 'Reconnect'),
+      a.has_analytics && h('button', { onclick: busy(async () => { await api(`accounts/${a.id}`, 'POST', {}); toast('Figures updated.'); await load(); show(); }) }, 'Refresh figures'),
+      h('button', { class: 'quiet danger', onclick: busy(async () => { if (!confirm(`Disconnect ${a.handle}? Its figures and scheduled posts are removed from Postdeck.`)) return; await api(`accounts/${a.id}`, 'DELETE'); await load(); show(); }) }, 'Disconnect')))),
+    h('section', { class: 'box' }, h('h2', {}, 'Add an account'), [...S.networks].sort((a, b) => a.needsApp - b.needsApp).map(n => h('div', { class: 'row', style: 'align-items:center' }, h('div', { class: 'grow' }, h('b', {}, n.label), h('div', { class: 'dim sm' }, !n.needsApp ? 'Ready to connect' : n.app ? 'App keys saved' : 'Needs a developer app first')), h('button', { onclick: () => connect(n) }, n.needsApp && !n.app ? 'Set up' : 'Connect')))),
+    h('section', { class: 'box' }, h('h2', {}, 'Time zone'), h('form', { style: 'display:flex;gap:.6rem;max-width:28rem', onsubmit: busy(async e => { const tz = new FormData(e.target).get('tz'); await api('settings', 'PUT', { tz }); S.tz = tz; toast('Time zone saved.'); }) }, h('select', { name: 'tz', 'aria-label': 'Time zone' }, [...new Set([S.tz, 'UTC', ...Intl.supportedValuesOf('timeZone')])].map(z => h('option', { value: z, selected: z === S.tz }, z.replaceAll('_', ' ')))), h('button', {}, 'Save'))),
+  ];
+}
+function connect(n) {
+  const err = h('div'), done = async r => { if (r.url) { location.href = r.url; return; } dlg.close(); await load(); show(); toast(`Connected ${r.connected.join(', ')}.`); };
+  const form = (fields, btn, extra) => h('form', { onsubmit: busy(async e => done(await api(`connect/${n.id}`, 'POST', Object.fromEntries(new FormData(e.target)))), err) }, fields, h('button', { class: extra ?? 'main' }, btn));
+  const field = (t, name, o) => h('label', {}, t, h('input', { name, required: true, autocomplete: 'off', ...o }));
+  const head = [h('div', { class: 'bar' }, h('h1', {}, `Connect ${n.label}`), h('button', { class: 'quiet', onclick: () => dlg.close() }, 'Close')), err];
+  if (n.id === 'bluesky') return open(...head, h('p', {}, 'Make an app password in Bluesky under ', h('a', { href: 'https://bsky.app/settings/app-passwords', target: '_blank', rel: 'noreferrer' }, 'Settings, App passwords'), '. Don\'t use your main password.'), form([field('Handle', 'handle', { placeholder: 'you.bsky.social' }), field('App password', 'password', { type: 'password', placeholder: 'xxxx-xxxx-xxxx-xxxx' }), h('details', {}, h('summary', {}, 'My account is on another server'), field('Server', 'server', { required: false, placeholder: 'https://bsky.social' }))], 'Connect'));
+  if (n.id === 'mastodon') return open(...head, form(field('Your server', 'server', { placeholder: 'mastodon.social' }), 'Continue'));
+  const g = GUIDE[n.id];
+  const keys = h('form', { onsubmit: busy(async e => { await api(`apps/${n.id}`, 'PUT', Object.fromEntries(new FormData(e.target))); await load(); connect(S.networks.find(x => x.id === n.id)); toast('Keys saved.'); }, err) },
+    h('p', { class: 'sm' }, 'Redirect address: ', h('code', {}, n.redirect), ' ', copy(n.redirect)), field(g.id, 'client_id', { value: n.app?.client_id ?? '' }), field(g.secret, 'secret', { type: 'password', placeholder: n.app ? 'Saved. Enter it again to change anything' : '' }),
+    g.verify && field('Site verification code (only for photo posts)', 'verify', { required: false, value: n.app?.extra.verify ?? '', placeholder: 'tiktok-developers-site-verification=…' }), g.verify && h('p', { class: 'dim sm' }, 'TikTok fetches photos from this site, so it wants proof you own it. In its URL properties, add the prefix ', h('code', {}, `${new URL(S.mcp).origin}/m/`), ' and paste the text from the file it gives you.'),
+    h('button', { class: n.app || n.token ? '' : 'main' }, 'Save keys'));
+  open(...head, n.app && form([], `Sign in with ${n.label.replace(' Page', '')}`),
+    h('details', { open: !n.app, style: 'margin-top:1rem' }, h('summary', {}, n.app ? 'Setup steps and keys' : 'What to do'), h('ol', {}, g.steps.map(s => h('li', {}, s))), h('p', {}, h('a', { href: g.url, target: '_blank', rel: 'noreferrer' }, `Open the developer site`)),
+      n.token && [form(field('Access token', 'token', { type: 'password' }), 'Connect with token', n.app ? '' : 'main'), h('details', { style: 'margin-top:1rem' }, h('summary', {}, 'Use a sign-in button instead'), h('p', { class: 'sm' }, g.more), keys)], !n.token && keys));
+}
+
+// ---------- claude ----------
+async function claude() {
+  return [h('div', { class: 'bar' }, h('h1', {}, 'Use it in Claude')),
+    h('section', { class: 'box' }, h('ol', {}, h('li', {}, 'In Claude, open Settings, then Connectors, and choose "Add custom connector".'), h('li', {}, 'Name it Postdeck and paste this address: ', h('code', {}, S.mcp), ' ', copy(S.mcp)), h('li', {}, 'Choose Connect, then Allow on the Postdeck page that opens.')), h('p', { class: 'dim sm' }, 'In Claude Code, run ', h('code', {}, `claude mcp add --transport http postdeck ${S.mcp}`), ' and then /mcp to sign in.')),
+    h('section', { class: 'box' }, h('h2', {}, 'Things to ask'), h('ul', {}, ['What did best on my accounts this month, and what should I post more of?', 'Write five posts for next week from this article and save them as drafts.', 'Schedule this for tomorrow at 9 on Bluesky and Threads, shortened to fit each one.', 'Did anything fail to publish this week?'].map(t => h('li', {}, t)))),
+  ];
+}
+
+const VIEWS = { plan, results, accounts, claude };
+let turn = 0;
+async function show() {
+  const key = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'plan', mine = ++turn;
+  for (const a of document.querySelectorAll('nav a')) if (a.hash === '#' + key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  try { const v = await VIEWS[key](); if (mine === turn) $('#main').replaceChildren(...v.flat(9).filter(Boolean)); }
+  catch (e) { if (mine === turn) $('#main').replaceChildren(h('div', { class: 'note bad', role: 'alert' }, e.message), h('button', { onclick: show }, 'Try again')); }
+}
+addEventListener('hashchange', () => { dlg.close(); show(); });
+load().then(show, e => $('#main').replaceChildren(h('div', { class: 'note bad' }, e.message)));
+</script>
+</body>
+</html>

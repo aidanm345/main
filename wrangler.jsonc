@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "postdeck",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  // Traces stay off on purpose: they record outgoing URLs, and Meta's APIs carry access tokens in the query string.
+  "observability": { "enabled": true, "traces": { "enabled": false } },
+  "triggers": { "crons": ["* * * * *"] },
+  "vars": {
+    // Public address of this Worker. OAuth redirect URIs and media links are built from it.
+    "BASE_URL": "https://postdeck.amcrazycat.workers.dev",
+    // LinkedIn retires each monthly version after about a year: bump this when posting starts to fail.
+    "LINKEDIN_VERSION": "202608",
+    "META_VERSION": "v26.0"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "postdeck", "database_id": "873ccc52-da84-43e5-a8e2-fb3dfc0da814", "migrations_dir": "migrations" }
+  ],
+  "kv_namespaces": [
+    { "binding": "OAUTH_KV", "id": "764d2dfddbba4f04940ce8d8f43f27fd" },
+    { "binding": "MEDIA", "id": "bd3e24f88c864d609c45e08818c2a028" }
+  ]
+  // Secrets: ACCESS_KEY (signs you in), ENC_KEY (32 bytes, base64: encrypts saved tokens)
+}
