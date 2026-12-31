@@ -144,6 +144,7 @@ export function check(network: string, text: string, media: Media[], options: Op
   const len = textLength(network, text);
   if (len > n.maxText) errors.push(`the text is ${len} characters and the limit is ${n.maxText}`);
   if (network === 'x' && len > 280 && len <= n.maxText) warnings.push(`X: ${len} characters only works on a Premium account; others stop at 280`);
+  if (network === 'x' && /https?:\/\//.test(text)) warnings.push('X charges about $0.20 for a post with a link, against $0.015 without one');
   if (!text.trim() && !media.length) errors.push('there is nothing to post');
   if (n.needsMedia && !media.length) errors.push(n.maxImages ? 'it needs an image or video' : 'it needs a video');
   if (images.length > n.maxImages) errors.push(n.maxImages ? `it takes at most ${n.maxImages} images` : 'it only takes videos');

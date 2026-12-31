@@ -14,7 +14,7 @@ export const x: Network = {
   async start(_env, app, redirect, state) {
     const verifier = id(32);
     return {
-      url: `https://x.com/i/oauth2/authorize?${qs({ response_type: 'code', client_id: needApp(app).client_id, redirect_uri: redirect, state, scope: 'tweet.read tweet.write users.read media.write offline.access', code_challenge: b64url(await sha256(verifier)), code_challenge_method: 'S256' })}`,
+      url: `https://x.com/i/oauth2/authorize?${qs({ response_type: 'code', client_id: needApp(app).client_id, redirect_uri: redirect, state, scope: 'tweet.read tweet.write users.read media offline.access', code_challenge: b64url(await sha256(verifier)), code_challenge_method: 'S256' })}`,
       data: { verifier },
     };
   },
@@ -67,8 +67,8 @@ export const x: Network = {
 // ---------- LinkedIn (personal profile) ----------
 const LI = 'https://api.linkedin.com';
 const liHeaders = (env: Env) => ({ 'Linkedin-Version': env.LINKEDIN_VERSION, 'X-Restli-Protocol-Version': '2.0.0' });
-/** Characters LinkedIn's post format reserves. "#" stays bare so hashtags keep working. */
-export const liEscape = (s: string) => s.replace(/[\\|{}@[\]()<>*_~]/g, '\\$&');
+/** Characters LinkedIn's post format reserves. "#" stays bare when it starts a hashtag. */
+export const liEscape = (s: string) => s.replace(/[\\|{}@[\]()<>*_~]|#(?![\p{L}\p{N}])/gu, '\\$&');
 export const linkedin: Network = {
   label: 'LinkedIn', maxText: 3000, maxImages: 20, video: true, syncEvery: 24 * 3600,
   async start(_env, app, redirect, state) {
@@ -167,7 +167,7 @@ export const tiktok: Network = {
     const privacy_level = c.options.tiktok_privacy ?? 'SELF_ONLY';
     if (!info.privacy_level_options?.includes(privacy_level)) throw new UserError(`TikTok doesn't allow "${privacy_level}" for this account. Choose one of: ${info.privacy_level_options?.join(', ')}.`);
     const m = c.media[0];
-    const flags = { privacy_level, disable_comment: !!info.comment_disabled };
+    const flags = { privacy_level, disable_comment: !!info.comment_disabled, brand_content_toggle: false, brand_organic_toggle: false };
     await c.commit();
     if (!isVideo(m)) {
       const r = await tt('/post/publish/content/init/', token, {

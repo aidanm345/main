@@ -60,7 +60,7 @@ describe('basics', () => {
     const f = await facets('héy @a.bsky.social see https://x.com/a. #tag', async () => 'did:1');
     expect(f.map(x => [x.index.byteStart, x.index.byteEnd])).toEqual([[24, 39], [5, 19], [41, 45]]);
   });
-  it('escapes LinkedIn text but keeps hashtags', () => expect(liEscape('a (b) #c_d')).toBe('a \\(b\\) #c\\_d'));
+  it('escapes LinkedIn text but keeps hashtags', () => expect(liEscape('a (b) #c_d # 1')).toBe('a \\(b\\) #c\\_d \\# 1'));
   it('splits TikTok uploads within its limits', () => {
     const mb = 1048576;
     expect(ttChunks(10 * mb)).toEqual({ chunk_size: 10 * mb, total_chunk_count: 1 });
@@ -69,7 +69,7 @@ describe('basics', () => {
   it('checks each network\'s limits', () => {
     expect(check('bluesky', 'x'.repeat(301), [], {}).errors).toHaveLength(1);
     expect(check('x', 'x'.repeat(281), [], {}).warnings).toHaveLength(1);
-    expect(check('x', `${'x'.repeat(250)} https://example.com/${'y'.repeat(200)}`, [], {}).warnings).toHaveLength(0);
+    expect(check('x', `${'x'.repeat(250)} https://example.com/${'y'.repeat(200)}`, [], {}).warnings.join()).not.toContain('Premium');
     expect(check('instagram', 'hi', [], {}).errors[0]).toContain('image or video');
   });
   it('ranks times against each account\'s own average', () => {

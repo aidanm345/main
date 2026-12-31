@@ -42,7 +42,7 @@ export const instagram: Network = {
     };
     let { container, children } = c.state as { container?: string; children?: string[] };
     if (!container) {
-      const src = (m: PublishCtx['media'][number]) => (isVideo(m) ? { video_url: mediaUrl(c.env, m) } : { image_url: mediaUrl(c.env, m), ...(m.alt && { alt_text: m.alt }) });
+      const src = (m: PublishCtx['media'][number]) => (isVideo(m) ? { video_url: mediaUrl(c.env, m) } : { image_url: mediaUrl(c.env, m), ...(m.alt && c.options.format !== 'story' && { alt_text: m.alt }) });
       if (c.media.length > 1) {
         if (!children) {
           children = [];
@@ -77,7 +77,7 @@ export const instagram: Network = {
 };
 
 // ---------- Threads ----------
-const TH = 'https://graph.threads.net';
+const TH = 'https://graph.threads.com';
 async function threadsAccount(access: string, expiresAt?: number): Promise<Connected[]> {
   const me = await api(`${TH}/v1.0/me?${qs({ fields: 'id,username,name,threads_profile_picture_url', access_token: access })}`);
   return [{ remote_id: String(me.id), handle: `@${me.username}`, name: me.name, avatar: me.threads_profile_picture_url, creds: { access, expiresAt: expiresAt ?? Date.now() + 59 * DAY } }];
@@ -85,7 +85,7 @@ async function threadsAccount(access: string, expiresAt?: number): Promise<Conne
 export const threads: Network = {
   label: 'Threads', maxText: 500, maxImages: 20, video: true, jpegOnly: false, maxImageBytes: 8 * 1048576, syncEvery: 12 * 3600, refreshBefore: 20 * DAY,
   async start(_env, app, redirect, state) {
-    return { url: `https://threads.net/oauth/authorize?${qs({ client_id: needApp(app).client_id, redirect_uri: redirect, response_type: 'code', state, scope: 'threads_basic,threads_content_publish,threads_manage_insights' })}` };
+    return { url: `https://threads.com/oauth/authorize?${qs({ client_id: needApp(app).client_id, redirect_uri: redirect, response_type: 'code', state, scope: 'threads_basic,threads_content_publish,threads_manage_insights' })}` };
   },
   async finish(_env, app, redirect, code) {
     const a = needApp(app);
