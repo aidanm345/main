@@ -8,6 +8,12 @@ A self-hosted social media planner you can also run from Claude. One Cloudflare 
 
 Networks: Instagram, Threads, Facebook Pages, TikTok, YouTube, X, LinkedIn, Bluesky, Mastodon.
 
+## Connecting accounts
+
+- **One-click sign-in.** Networks only let approved apps post. Save a [Zernio](https://zernio.com) API key once under Accounts, and each network gets a plain "Sign in" button that uses Zernio's approved apps. Posts, media links and figures for those accounts pass through Zernio, which charges per account after the first two.
+- **Your own developer app.** Works without Zernio, but each network needs its own app, and some need a review.
+- **Bluesky and Mastodon** need neither.
+
 ## Code
 
 | Path | What it holds |
@@ -37,6 +43,8 @@ To host your own copy, create the D1 database and two KV namespaces, put their i
 ## How publishing avoids double posts
 
 Each account in a post is claimed by one run at a time. The adapter marks the moment right before the request that makes a post public. A failure before that mark is retried. A failure after it, other than a rate limit, is reported and waits for you, because the post may have gone out.
+
+One-click accounts work differently: every post carries a key, and Zernio answers a repeated key with the first post for 24 hours. An unclear failure is therefore sent again with the same key.
 
 ## Limits
 

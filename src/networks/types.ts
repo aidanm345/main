@@ -31,6 +31,10 @@ export interface Network {
   syncEvery: number;
   /** Refresh the token when it has less than this left, in ms. */
   refreshBefore?: number;
+  /** How long a post may stay in processing, in ms. Two hours unless set. */
+  patience?: number;
+  /** Sending the same post again returns the first one, so an unclear failure can be repeated. */
+  replaySafe?: boolean;
   start?(env: Env, app: App | null, redirect: string, state: string, input: Record<string, string>): Promise<OAuthStart>;
   finish?(env: Env, app: App | null, redirect: string, code: string, data: Record<string, any>): Promise<Connected[]>;
   /** Connect with something typed in: an app password or a pasted token. */

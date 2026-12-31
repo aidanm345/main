@@ -271,14 +271,29 @@ const GUIDE = {
   linkedin: { url: 'https://www.linkedin.com/developers/apps', id: 'Client ID', secret: 'Primary client secret', steps: ['Create an app. LinkedIn asks for a company page to attach it to.', 'Under Products, add "Share on LinkedIn" and "Sign In with LinkedIn using OpenID Connect".', 'Under Auth, add the redirect address below.', 'LinkedIn asks you to reconnect about every 60 days.'] },
 };
 const copy = t => h('button', { type: 'button', onclick: async () => { await navigator.clipboard.writeText(t); toast('Copied.'); } }, 'Copy');
+async function signIn(n) {
+  const r = await api(`connect/${n.id}`, 'POST', { oneClick: true });
+  if (r.url) { location.href = r.url; return; }
+  await load(); show(); toast(`Connected ${r.connected.join(', ')}.`);
+}
+function oneClickSetup(again) {
+  const err = h('div');
+  return [!again && [h('p', {}, 'Networks only let approved apps post. Zernio has apps they already approved, so you sign in the usual way and skip the developer setup.'),
+    h('ol', {}, h('li', {}, 'Make an account at ', h('a', { href: 'https://zernio.com', target: '_blank', rel: 'noreferrer' }, 'zernio.com'), '. Your first 2 social accounts are free, then it\'s $6 a month for each one. X also charges per post.'), h('li', {}, 'Create an API key there and paste it here. You do this once.'))], err,
+    h('form', { style: 'max-width:28rem', onsubmit: busy(async e => { const r = await api('oneclick', 'PUT', Object.fromEntries(new FormData(e.target))); await load(); show(); toast(r.connected.length ? `Connected ${r.connected.join(', ')}.` : 'One-click sign-in is on.'); }, err) },
+      h('label', {}, 'Zernio API key', h('input', { name: 'key', type: 'password', required: true, autocomplete: 'off' })), h('button', { class: again ? '' : 'main' }, again ? 'Replace key' : 'Turn on'))];
+}
 async function accounts() {
   return [
     h('div', { class: 'bar' }, h('h1', {}, 'Accounts')),
-    S.accounts.length > 0 && h('section', { class: 'box' }, h('h2', {}, 'Connected'), S.accounts.map(a => h('div', { class: 'row', style: 'align-items:center;flex-wrap:wrap' }, avatar(a), h('div', { class: 'grow' }, h('b', {}, a.handle), h('div', { class: 'dim sm' }, a.label), a.error && h('div', { class: 'over sm' }, a.status === 'reconnect' ? `Reconnect needed. ${a.error}` : a.error)),
-      a.status === 'reconnect' && h('button', { class: 'main', onclick: () => connect(S.networks.find(n => n.id === a.network)) }, 'Reconnect'),
+    S.accounts.length > 0 && h('section', { class: 'box' }, h('h2', {}, 'Connected'), S.accounts.map(a => h('div', { class: 'row', style: 'align-items:center;flex-wrap:wrap' }, avatar(a), h('div', { class: 'grow', style: 'flex-basis:11rem' }, h('b', {}, a.handle), h('div', { class: 'dim sm' }, a.label), a.error && h('div', { class: 'over sm' }, a.status === 'reconnect' ? `Reconnect needed. ${a.error}` : a.error)),
+      a.status === 'reconnect' && h('button', { class: 'main', onclick: a.one_click ? busy(() => signIn(S.networks.find(n => n.id === a.network))) : () => connect(S.networks.find(n => n.id === a.network)) }, 'Reconnect'),
       a.has_analytics && h('button', { onclick: busy(async () => { await api(`accounts/${a.id}`, 'POST', {}); toast('Figures updated.'); await load(); show(); }) }, 'Refresh figures'),
-      h('button', { class: 'quiet danger', onclick: busy(async () => { if (!confirm(`Disconnect ${a.handle}? Its figures and scheduled posts are removed from Postdeck.`)) return; await api(`accounts/${a.id}`, 'DELETE'); await load(); show(); }) }, 'Disconnect')))),
-    h('section', { class: 'box' }, h('h2', {}, 'Add an account'), [...S.networks].sort((a, b) => a.needsApp - b.needsApp).map(n => h('div', { class: 'row', style: 'align-items:center' }, h('div', { class: 'grow' }, h('b', {}, n.label), h('div', { class: 'dim sm' }, !n.needsApp ? 'Ready to connect' : n.app ? 'App keys saved' : 'Needs a developer app first')), h('button', { onclick: () => connect(n) }, n.needsApp && !n.app ? 'Set up' : 'Connect')))),
+      h('button', { class: 'quiet danger', onclick: busy(async () => { if (!confirm(`Disconnect ${a.handle}? Its figures and scheduled posts are removed from Postdeck.${a.one_click ? ' It is disconnected from Zernio too.' : ''}`)) return; await api(`accounts/${a.id}`, 'DELETE'); await load(); show(); }) }, 'Disconnect')))),
+    !S.oneClick && h('section', { class: 'box' }, h('h2', {}, 'Turn on one-click sign-in'), oneClickSetup()),
+    h('section', { class: 'box' }, h('h2', {}, 'Add an account'), [...S.networks].sort((a, b) => a.needsApp - b.needsApp || 0).map(n => { const quick = S.oneClick && n.oneClick; return h('div', { class: 'row', style: 'align-items:center;flex-wrap:wrap' }, h('div', { class: 'grow' }, h('b', {}, n.label), h('div', { class: 'dim sm' }, quick || !n.needsApp ? 'Ready to connect' : n.app ? 'App keys saved' : n.oneClick ? 'Turn on one-click sign-in above, or use your own developer app' : 'Needs a developer app first')),
+      h('button', { class: quick ? 'main' : '', onclick: quick ? busy(() => signIn(n)) : () => connect(n) }, quick ? 'Sign in' : n.needsApp && !n.app ? 'Use my own app' : 'Connect')); })),
+    S.oneClick && h('section', { class: 'box' }, h('details', {}, h('summary', {}, 'One-click sign-in is on'), h('p', { class: 'sm' }, 'Sign-ins and posts for these accounts go through Zernio. To use another key, paste it here.'), oneClickSetup(true), h('p', { class: 'sm' }, 'You can also connect a network through your own developer app:'), h('div', { style: 'display:flex;flex-wrap:wrap;gap:.4rem' }, S.networks.filter(n => n.oneClick).map(n => h('button', { onclick: () => connect(n) }, n.label))))),
     h('section', { class: 'box' }, h('h2', {}, 'Time zone'), h('form', { style: 'display:flex;gap:.6rem;max-width:28rem', onsubmit: busy(async e => { const tz = new FormData(e.target).get('tz'); await api('settings', 'PUT', { tz }); S.tz = tz; toast('Time zone saved.'); }) }, h('select', { name: 'tz', 'aria-label': 'Time zone' }, [...new Set([S.tz, 'UTC', ...Intl.supportedValuesOf('timeZone')])].map(z => h('option', { value: z, selected: z === S.tz }, z.replaceAll('_', ' ')))), h('button', {}, 'Save'))),
   ];
 }

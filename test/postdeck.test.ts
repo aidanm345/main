@@ -4,7 +4,7 @@ import { b64url, CHUNK, mediaStream, parseWhen, saveMedia, seal, sha256, unseal,
 import worker from '../src/index.ts';
 import { facets } from '../src/networks/open.ts';
 import { liEscape, ttChunks } from '../src/networks/oauth.ts';
-import { analytics, bestTimes, check, connectWith, deletePost, finishConnect, getPost, listAccounts, retryPost, runDue, saveApp, savePost, startConnect, syncAccount } from '../src/service.ts';
+import { analytics, bestTimes, check, connectHosted, connectWith, deletePost, finishConnect, finishConnectHosted, getPost, listAccounts, removeAccount, retryPost, runDue, saveApp, saveHostedKey, savePost, startConnect, syncAccount } from '../src/service.ts';
 
 const env = rawEnv as unknown as Env;
 type Call = { url: string; method: string; body: string; headers: Headers };
@@ -37,6 +37,103 @@ const makeDue = () => env.DB.prepare('UPDATE targets SET next_at=0').run();
 
 beforeEach(async () => { for (const t of ['targets', 'posts', 'account_stats', 'remote_posts', 'accounts', 'apps', 'media', 'settings', 'oauth_states']) await env.DB.prepare(`DELETE FROM ${t}`).run(); });
 afterEach(() => vi.unstubAllGlobals());
+
+const zAccount = (platform = 'instagram', extra = {}) => ({ id: 'acc1', platform, username: 'me', displayName: 'Me', profilePicture: null, status: 'connected', isEnabled: true, needsReconnection: false, ...extra });
+const zProfiles: Route = [/zernio\.com\/v2\/profiles/, () => ({ data: [{ id: 'p1', isDefault: false }, { id: 'p2', isDefault: true }] })];
+const leg = (status: string, extra = {}) => ({ id: 'zp1', platforms: [{ status, platformPostId: null, platformPostUrl: null, error: null, ...extra }] });
+async function hostedOn(platform = 'instagram') {
+  mock(zProfiles, [/v2\/accounts\?/, () => ({ data: [zAccount(platform)] })]);
+  await saveHostedKey(env, ' key ');
+  return (await listAccounts(env))[0].id;
+}
+const sentKeys = () => calls.filter(c => c.url.endsWith('/v2/posts') && c.method === 'POST').map(c => c.headers.get('Idempotency-Key'));
+
+describe('one-click sign-in', () => {
+  it('saves the key, picks the default profile and brings in connected accounts', async () => {
+    await hostedOn();
+    expect(await listAccounts(env)).toMatchObject([{ network: 'instagram', handle: '@me', one_click: true }]);
+    expect(calls[0].headers.get('Authorization')).toBe('Bearer key');
+    expect(JSON.stringify((await env.DB.prepare('SELECT * FROM apps').all()).results)).not.toContain('"key"');
+    mock([/profiles/, () => Response.json({ error: { code: 'invalid_credentials', message: 'no' } }, { status: 401 })]);
+    await expect(saveHostedKey(env, 'bad')).rejects.toThrow('didn\'t accept that key');
+  });
+  it('sends the owner to sign in and connects what comes back, once', async () => {
+    mock(zProfiles, [/accounts\?/, () => ({ data: [] })]);
+    await saveHostedKey(env, 'key');
+    mock([/v2\/connections$/, () => ({ id: 'c1', status: 'awaiting_authorization', authUrl: 'https://login.example/', accountIds: [] })],
+      [/v2\/connections\/c1/, () => ({ id: 'c1', status: 'connected', accountIds: ['acc1'] })], [/v2\/accounts\/acc1/, () => zAccount('twitter')]);
+    expect(await connectHosted(env, 'x')).toEqual({ url: 'https://login.example/' });
+    const sent = JSON.parse(calls[0].body), state = new URL(sent.redirectUrl).searchParams.get('state')!;
+    expect(sent).toMatchObject({ platform: 'twitter', profileId: 'p2', hostedSelection: true });
+    expect(await finishConnectHosted(env, state)).toEqual(['@me']);
+    await expect(finishConnectHosted(env, state)).rejects.toThrow('expired');
+    expect((await listAccounts(env))[0].network).toBe('x');
+  });
+  it('publishes, waits for processing, and keeps the link', async () => {
+    const acc = await hostedOn('youtube'), m = await saveMedia(env, bytes(2000), 'video/mp4');
+    const { post } = await savePost(env, { text: 'hi', media_ids: [m.id], account_ids: [acc], when: 'now', options: { title: 'T' } }, 'test');
+    mock([/v2\/posts$/, () => leg('pending')], [/v2\/posts\/zp1/, () => leg('published', { platformPostId: 'v9', platformPostUrl: 'https://youtu.be/v9' })]);
+    await runDue(env);
+    const body = JSON.parse(calls[0].body);
+    expect(body).toMatchObject({ publishNow: true, content: 'hi', mediaItems: [{ type: 'video' }], platforms: [{ platform: 'youtube', accountId: 'acc1', platformOptions: { title: 'T', visibility: 'public' } }] });
+    expect((await getPost(env, post.id)).accounts[0].status).toBe('processing');
+    await makeDue(); await runDue(env);
+    expect((await getPost(env, post.id)).accounts[0]).toMatchObject({ status: 'published', url: 'https://youtu.be/v9' });
+    expect(sentKeys()).toHaveLength(1);
+  });
+  it('repeats an unclear request with the same key, even after a manual retry', async () => {
+    const acc = await hostedOn('threads');
+    const { post } = await savePost(env, { text: 'hi', account_ids: [acc], when: 'now' }, 'test');
+    mock([/v2\/posts$/, () => new Response('', { status: 502 })]);
+    for (let i = 0; i < 6; i++) { await makeDue(); await runDue(env); }
+    expect((await getPost(env, post.id)).status).toBe('failed');
+    await retryPost(env, post.id); await runDue(env);
+    expect(sentKeys()).toHaveLength(7);
+    expect(new Set(sentKeys()).size).toBe(1);
+  });
+  it('uses a new key when a refused post is retried', async () => {
+    const acc = await hostedOn('threads');
+    const { post } = await savePost(env, { text: 'hi', account_ids: [acc], when: 'now' }, 'test');
+    mock([/v2\/posts$/, () => leg('failed', { error: { message: 'Too spicy' } })]);
+    await runDue(env);
+    expect((await getPost(env, post.id)).accounts[0]).toMatchObject({ status: 'failed', error: 'Too spicy' });
+    await retryPost(env, post.id); await runDue(env);
+    expect(new Set(sentKeys()).size).toBe(2);
+  });
+  it('waits when the first request is still being handled', async () => {
+    const acc = await hostedOn('threads');
+    const { post } = await savePost(env, { text: 'hi', account_ids: [acc], when: 'now' }, 'test');
+    mock([/v2\/posts$/, () => Response.json({ error: { code: 'idempotency_conflict', message: 'busy' } }, { status: 409 })]);
+    await runDue(env);
+    expect((await getPost(env, post.id)).accounts[0].status).toBe('pending');
+  });
+  it('never lets a private TikTok go out publicly', async () => {
+    const acc = await hostedOn('tiktok'), m = await saveMedia(env, bytes(2000), 'video/mp4');
+    const p = (o: any) => savePost(env, { text: 'hi', media_ids: [m.id], account_ids: [acc], when: 'now', options: o }, 'test');
+    await expect(p({})).rejects.toThrow('Everyone');
+    await expect(p({ tiktok_privacy: 'SELF_ONLY' })).rejects.toThrow('Everyone');
+    await p({ tiktok_privacy: 'PUBLIC_TO_EVERYONE' });
+  });
+  it('reads figures', async () => {
+    const acc = await hostedOn();
+    mock([/v2\/accounts\/acc1/, () => zAccount()], [/metrics\/accounts/, () => ({ data: [{ metrics: { followers: 50 } }] })],
+      [/metrics\/posts/, () => ({ data: [{ platformPostId: 'i1', platformPostUrl: 'https://i/1', publishedAt: new Date().toISOString(), metrics: { likes: 3, views: null, impressions: 9 }, post: { content: 'yo' } }] })]);
+    await syncAccount(env, acc);
+    const r = await analytics(env);
+    expect(r.accounts[0]).toMatchObject({ followers: 50, likes: 3, views: 9, reach: null });
+    expect(r.top_posts[0]).toMatchObject({ text: 'yo', url: 'https://i/1' });
+  });
+  it('disconnects there too, and keeps the account here if that fails', async () => {
+    const acc = await hostedOn();
+    mock([/accounts\/acc1/, () => new Response('', { status: 500 })]);
+    await expect(removeAccount(env, acc)).rejects.toThrow();
+    expect(await listAccounts(env)).toHaveLength(1);
+    mock([/accounts\/acc1/, () => ({})]);
+    await removeAccount(env, acc);
+    expect(calls[0].method).toBe('DELETE');
+    expect(await listAccounts(env)).toHaveLength(0);
+  });
+});
 
 describe('basics', () => {
   it('seals and unseals', async () => {

@@ -1,6 +1,7 @@
 // Everything Postdeck does, shared by the dashboard and the Claude connector.
 import { DAY, HOUR, MIN, NetError, UserError, deleteMedia, getTz, id, importMedia, isVideo, mediaUrl, parseWhen, seal, unseal, zoned, type Env, type Media } from './core.ts';
 import { networks, needsApp } from './networks/index.ts';
+import { finishHosted, hosted, hostedAccounts, isHosted, removeHosted, startHosted, verifyKey } from './networks/zernio.ts';
 import type { AccountCtx, App, Connected, Creds, Network, Options, Step } from './networks/types.ts';
 
 export interface Account {
@@ -13,6 +14,8 @@ interface Target {
   lease_until: number; committed: number; remote_id: string | null; url: string | null; error: string | null; published_at: number | null;
 }
 const net = (n: string): Network => { const x = networks[n]; if (!x) throw new UserError(`Unknown network "${n}".`); return x; };
+/** How this account is reached: straight to the network, or through one-click sign-in. */
+const via = (a: Pick<Account, 'network' | 'remote_id'>): Network => (isHosted(a.remote_id) ? hosted(a.network, net(a.network)) : net(a.network));
 const marks = (n: number) => Array(n).fill('?').join(',');
 const iso = (ms: number | null) => (ms ? new Date(ms).toISOString() : null);
 export const redirectUri = (env: Env, network: string) => `${env.BASE_URL}/oauth/callback/${network}`;
@@ -49,6 +52,33 @@ export async function connectWith(env: Env, network: string, input: Record<strin
   if (!n.connect) throw new UserError(`${n.label} doesn't support that way of connecting.`);
   return addAccounts(env, network, await n.connect(env, input));
 }
+/** One-click sign-in: save the key, and bring in whatever is already connected there. */
+export async function saveHostedKey(env: Env, key: string) {
+  const k = String(key ?? '').trim();
+  if (!k) throw new UserError('Paste the API key.');
+  const extra = await verifyKey(k);
+  await env.DB.prepare("INSERT INTO apps VALUES ('zernio','zernio',?,?) ON CONFLICT (network) DO UPDATE SET secret_enc=excluded.secret_enc, extra=excluded.extra").bind(await seal(env, k), JSON.stringify(extra)).run();
+  return { connected: await addHosted(env, await hostedAccounts(env)) };
+}
+export const hasHostedKey = async (env: Env) => !!(await env.DB.prepare("SELECT 1 FROM apps WHERE network='zernio'").first());
+export async function connectHosted(env: Env, network: string): Promise<{ url: string } | { connected: string[] }> {
+  net(network);
+  const state = id(24);
+  const r = await startHosted(env, network, `${redirectUri(env, 'zernio')}?state=${state}`);
+  if (r.accounts) return { connected: await addHosted(env, r.accounts) };
+  await env.DB.prepare('INSERT INTO oauth_states VALUES (?,?,?,?)').bind(state, 'zernio', await seal(env, { connection: r.connection }), Date.now()).run();
+  return { url: r.url };
+}
+export async function finishConnectHosted(env: Env, state: string) {
+  const row = await env.DB.prepare("DELETE FROM oauth_states WHERE state=? AND network='zernio' AND created_at>? RETURNING data_enc").bind(state, Date.now() - HOUR).first<any>();
+  if (!row) throw new UserError('That sign-in link has expired. Start again from Accounts.');
+  return addHosted(env, await finishHosted(env, (await unseal<{ connection: string }>(env, row.data_enc)).connection));
+}
+async function addHosted(env: Env, list: Awaited<ReturnType<typeof hostedAccounts>>) {
+  const out: string[] = [];
+  for (const { network, ...c } of list) out.push(...(await addAccounts(env, network, [c])));
+  return out;
+}
 async function addAccounts(env: Env, network: string, list: Connected[]): Promise<string[]> {
   for (const c of list) {
     await env.DB.prepare(`INSERT INTO accounts (id,network,remote_id,handle,name,avatar,creds_enc,created_at) VALUES (?,?,?,?,?,?,?,?)
@@ -58,6 +88,9 @@ async function addAccounts(env: Env, network: string, list: Connected[]): Promis
   return list.map(c => c.handle);
 }
 export async function removeAccount(env: Env, accountId: string) {
+  const a = await env.DB.prepare('SELECT * FROM accounts WHERE id=?').bind(accountId).first<Account>();
+  // First, because an account left behind there could still be billed.
+  if (a && isHosted(a.remote_id)) await removeHosted(env, a.remote_id);
   // Child rows first: this must hold whether or not the database enforces cascades.
   const r = await env.DB.batch([
     ...['targets', 'account_stats', 'remote_posts'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE account_id=?`).bind(accountId)),
@@ -70,13 +103,13 @@ const rows = async (env: Env) => (await env.DB.prepare('SELECT * FROM accounts O
 export async function listAccounts(env: Env) {
   return (await rows(env)).map(a => ({
     id: a.id, network: a.network, label: net(a.network).label, handle: a.handle, name: a.name, avatar: a.avatar, status: a.status, error: a.error,
-    has_analytics: !!net(a.network).stats, last_synced: iso(a.synced_at),
+    has_analytics: !!via(a).stats, one_click: isHosted(a.remote_id), last_synced: iso(a.synced_at),
   }));
 }
 
 /** Working credentials, refreshed when close to expiry. Only one caller refreshes at a time: X and TikTok refresh tokens work once. */
 async function credsFor(env: Env, a: Account): Promise<Creds> {
-  const n = net(a.network);
+  const n = via(a);
   let creds = await unseal<Creds>(env, a.creds_enc);
   const due = (c: Creds) => !!n.refresh && !!c.expiresAt && c.expiresAt - Date.now() < (n.refreshBefore ?? 0);
   if (!due(creds)) {
@@ -138,7 +171,7 @@ export function textLength(network: string, text: string): number {
   if (network === 'mastodon') return [...segmenter.segment(text.replace(/https?:\/\/\S+/g, 'x'.repeat(23)))].length;
   return text.length;
 }
-export function check(network: string, text: string, media: Media[], options: Options): { errors: string[]; warnings: string[] } {
+export function check(network: string, text: string, media: Media[], options: Options, oneClick = false): { errors: string[]; warnings: string[] } {
   const n = net(network), errors: string[] = [], warnings: string[] = [];
   const videos = media.filter(isVideo), images = media.filter(m => !isVideo(m));
   const len = textLength(network, text);
@@ -156,7 +189,9 @@ export function check(network: string, text: string, media: Media[], options: Op
   if (n.jpegOnly && images.some(m => m.mime !== 'image/jpeg')) errors.push('images must be JPEG (uploading in the dashboard converts them)');
   if (n.maxImageBytes && images.some(m => m.size > n.maxImageBytes!)) errors.push(`images must be under ${(n.maxImageBytes / 1e6).toFixed(0)} MB (uploading in the dashboard shrinks them)`);
   if (n.maxVideoBytes && videos.some(m => m.size > n.maxVideoBytes!)) errors.push(`videos must be under ${Math.round(n.maxVideoBytes / 1048576)} MB`);
-  if (network === 'tiktok' && !options.tiktok_privacy) warnings.push('TikTok: this will be visible only to you, because no tiktok_privacy was chosen');
+  // TikTok's business posting makes videos public whatever is asked, so anything else is stopped here.
+  if (network === 'tiktok' && oneClick && options.tiktok_privacy !== 'PUBLIC_TO_EVERYONE') errors.push('choose "Everyone" for who can see it (tiktok_privacy PUBLIC_TO_EVERYONE), because one-click sign-in only posts publicly');
+  else if (network === 'tiktok' && !options.tiktok_privacy) warnings.push('TikTok: this will be visible only to you, because no tiktok_privacy was chosen');
   return { errors, warnings };
 }
 async function mediaRows(env: Env, ids: string[]): Promise<Media[]> {
@@ -196,7 +231,7 @@ export async function savePost(env: Env, input: PostInput, source: string, exist
 
   const errors: string[] = [], warnings: string[] = [];
   for (const a of accounts) {
-    const r = check(a.network, overrides[a.id] ?? text, media, options);
+    const r = check(a.network, overrides[a.id] ?? text, media, options, isHosted(a.remote_id));
     errors.push(...r.errors.map(e => `${net(a.network).label} ${a.handle}: ${e}`));
     warnings.push(...r.warnings);
     if (a.status !== 'ok') warnings.push(`${net(a.network).label} ${a.handle} needs to be reconnected before this can go out`);
@@ -273,7 +308,7 @@ export async function deletePost(env: Env, pid: string) {
 }
 export async function retryPost(env: Env, pid: string) {
   await mustPost(env, pid);
-  const r = await env.DB.prepare("UPDATE targets SET status='pending', state='{}', attempts=0, committed=0, error=NULL, next_at=? WHERE post_id=? AND status='failed'").bind(Date.now(), pid).run();
+  const r = await env.DB.prepare("UPDATE targets SET status='pending', attempts=0, committed=0, error=NULL, next_at=? WHERE post_id=? AND status='failed'").bind(Date.now(), pid).run();
   if (!r.meta.changes) throw new UserError('Nothing in this post has failed.', 409);
   await settle(env, pid);
 }
@@ -291,7 +326,7 @@ async function settle(env: Env, pid: string) {
 export async function runDue(env: Env, onlyPost?: string) {
   const start = Date.now();
   // A run that died: safe to repeat only if it never reached the request that makes the post public.
-  const dead = await env.DB.prepare(`UPDATE targets SET status=CASE WHEN committed=1 THEN 'failed' ELSE 'pending' END, committed=0,
+  const dead = await env.DB.prepare(`UPDATE targets SET status=CASE WHEN committed=1 THEN 'failed' ELSE 'pending' END, state=CASE WHEN committed=1 THEN '{}' ELSE state END, committed=0,
       error=CASE WHEN committed=1 THEN 'Interrupted while posting. Check the account before retrying: it may have gone out.' ELSE NULL END
       WHERE status='working' AND lease_until<? RETURNING post_id`).bind(start).all<{ post_id: string }>();
   for (const d of dead.results) await settle(env, d.post_id);
@@ -324,14 +359,16 @@ export async function runDue(env: Env, onlyPost?: string) {
   return budget < 45;
 }
 async function publishTarget(env: Env, t: Target, post: Post, media: Media[] | null) {
-  let committed = false;
+  let committed = false, replaySafe = false;
   const put = (sql: string, ...args: any[]) => env.DB.prepare(`UPDATE targets SET ${sql} WHERE id=?`).bind(...args, t.id).run();
   try {
     if (!media) throw new UserError('A media file for this post is no longer stored.');
     const a = (await env.DB.prepare('SELECT * FROM accounts WHERE id=?').bind(t.account_id).first<Account>())!;
     const state = JSON.parse(t.state);
-    if (state.since && Date.now() - state.since > 2 * HOUR) throw new UserError('The network was still processing the media after two hours, so I stopped waiting.');
-    const step: Step = await net(a.network).publish({
+    const n = via(a), patience = n.patience ?? 2 * HOUR;
+    replaySafe = !!n.replaySafe;
+    if (state.since && Date.now() - state.since > patience) throw new UserError(`The network was still processing this after ${patience / HOUR} hours, so I stopped waiting.${replaySafe ? ' It may still go out, so check the account before retrying.' : ''}`);
+    const step: Step = await n.publish({
       ...(await ctxFor(env, a)), targetId: t.id, text: t.text ?? post.text, media, options: JSON.parse(post.options), state,
       commit: async () => { await put('committed=1'); committed = true; },
     });
@@ -345,7 +382,8 @@ async function publishTarget(env: Env, t: Target, post: Post, media: Media[] | n
     if (transient && (!committed || status === 429) && t.attempts < 6)
       await put("status='pending', committed=0, error=?, next_at=?", `${err.message}. Trying again soon.`, Date.now() + 2 ** t.attempts * MIN);
     else
-      await put("status='failed', committed=0, error=?", committed && transient ? `${err.message}. It may have gone out anyway, so check the account before retrying.` : err.message);
+      // A retry starts clean, except when it's unclear whether a repeat-safe request arrived: then the same key must be sent again.
+      await put("status='failed', committed=0, state=?, error=?", transient && replaySafe ? t.state : JSON.stringify({ key: id() }), committed && transient ? `${err.message}. It may have gone out anyway, so check the account before retrying.` : err.message);
     if (status === 401) await env.DB.prepare("UPDATE accounts SET status='reconnect', error=? WHERE id=?").bind(err.message, t.account_id).run();
   }
 }
@@ -354,7 +392,7 @@ async function publishTarget(env: Env, t: Target, post: Post, media: Media[] | n
 export async function syncAccount(env: Env, accountId: string) {
   const a = await env.DB.prepare('SELECT * FROM accounts WHERE id=?').bind(accountId).first<Account>();
   if (!a) throw new UserError('No such account.', 404);
-  const n = net(a.network);
+  const n = via(a);
   await env.DB.prepare('UPDATE accounts SET synced_at=? WHERE id=?').bind(Date.now(), a.id).run();
   try {
     const c = await ctxFor(env, a);
@@ -398,7 +436,7 @@ export async function analytics(env: Env, days = 30, accountId?: string) {
       const h = hist.results.filter((r: any) => r.account_id === a.id);
       const t = totals.results.find((r: any) => r.account_id === a.id);
       return {
-        account_id: a.id, network: a.network, handle: a.handle, available: !!net(a.network).stats, last_synced: iso(a.synced_at),
+        account_id: a.id, network: a.network, handle: a.handle, available: !!via(a).stats, last_synced: iso(a.synced_at),
         followers: h.at(-1)?.followers ?? null,
         follower_change: h.length > 1 ? h.at(-1).followers - h[0].followers : null, tracked_since: h[0]?.day ?? null,
         posts: t?.posts ?? 0, views: t?.views ?? null, reach: t?.reach ?? null, likes: t?.likes ?? null, comments: t?.comments ?? null, shares: t?.shares ?? null, saves: t?.saves ?? null, engagement: t?.engagement ?? 0,
@@ -434,7 +472,7 @@ export async function tick(env: Env) {
   const published = await runDue(env);
   // One account per minute, and none while publishing, keeps each run inside the free plan's request limit.
   if (!published) for (const a of await rows(env)) {
-    if (a.status !== 'ok' || Date.now() - a.synced_at < net(a.network).syncEvery * 1000) continue;
+    if (a.status !== 'ok' || Date.now() - a.synced_at < via(a).syncEvery * 1000) continue;
     await syncAccount(env, a.id).catch(() => {});
     break;
   }

@@ -91,7 +91,7 @@ export function parseWhen(s: string, tz: string): number {
 
 // ---- HTTP to the social networks ----
 export class NetError extends Error {
-  constructor(message: string, public status: number) { super(message); }
+  constructor(message: string, public status: number, public code?: string) { super(message); }
   /** The request may not have been handled at all, so it is worth sending again. */
   get transient() { return this.status === 0 || this.status === 429 || this.status >= 500; }
 }
@@ -110,7 +110,12 @@ export async function request(url: string, init: Init = {}): Promise<Response> {
   } catch (e) {
     throw new NetError(`Couldn't reach ${new URL(url).hostname}: ${(e as Error).message}`, 0);
   }
-  if (!res.ok) throw new NetError(describe(await res.text(), res.status), res.status);
+  if (!res.ok) {
+    const text = await res.text();
+    let code: unknown;
+    try { code = JSON.parse(text)?.error?.code; } catch { /* not JSON */ }
+    throw new NetError(describe(text, res.status), res.status, typeof code === 'string' ? code : undefined);
+  }
   return res;
 }
 export async function api<T = any>(url: string, init: Init = {}): Promise<T> {

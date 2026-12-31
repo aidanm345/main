@@ -3,7 +3,8 @@ import { env as globals } from 'cloudflare:workers';
 import { clearCookie, EXT, getTz, HOUR, id, mediaStream, NetError, safeEqual, saveMedia, sessionCookie, setTz, signedIn, UserError, type Env, type Media } from './core.ts';
 import { mcpHandler, saveAndMaybePublish } from './mcp.ts';
 import { networks, needsApp } from './networks/index.ts';
-import { analytics, connectWith, deletePost, finishConnect, getApp, listAccounts, listPosts, redirectUri, removeAccount, retryPost, saveApp, startConnect, syncAccount, tick } from './service.ts';
+import { hostedNetworks } from './networks/zernio.ts';
+import { analytics, connectHosted, connectWith, deletePost, finishConnect, finishConnectHosted, getApp, hasHostedKey, listAccounts, listPosts, redirectUri, removeAccount, retryPost, saveApp, saveHostedKey, startConnect, syncAccount, tick } from './service.ts';
 import page from './ui.html';
 
 const BASE = (globals as unknown as Env).BASE_URL;
@@ -76,16 +77,17 @@ async function dashboard(req: Request, env: Env, ctx: ExecutionContext, path: st
     case 'GET state': {
       const apps = (await env.DB.prepare('SELECT network, client_id, extra FROM apps').all<any>()).results;
       return {
-        tz: await getTz(env), tzSet: !!(await env.DB.prepare("SELECT 1 FROM settings WHERE key='tz'").first()), mcp: `${env.BASE_URL}/mcp`, accounts: await listAccounts(env),
+        tz: await getTz(env), tzSet: !!(await env.DB.prepare("SELECT 1 FROM settings WHERE key='tz'").first()), mcp: `${env.BASE_URL}/mcp`, oneClick: await hasHostedKey(env), accounts: await listAccounts(env),
         networks: Object.entries(networks).map(([key, n]) => {
           const a = apps.find(x => x.network === key);
-          return { id: key, label: n.label, needsApp: needsApp(key), app: a && { client_id: a.client_id, extra: JSON.parse(a.extra) }, redirect: redirectUri(env, key), token: !!n.connect && needsApp(key), maxText: key === 'x' ? 280 : n.maxText };
+          return { id: key, label: n.label, needsApp: needsApp(key), oneClick: hostedNetworks.includes(key), app: a && { client_id: a.client_id, extra: JSON.parse(a.extra) }, redirect: redirectUri(env, key), token: !!n.connect && needsApp(key), maxText: key === 'x' ? 280 : n.maxText };
         }),
       };
     }
     case 'PUT settings': return setTz(env, (await body()).tz);
     case 'PUT apps': { const b = await body(); return saveApp(env, arg, b.client_id, b.secret, { verify: String(b.verify ?? '').replace(/^.*=/, '').trim() || undefined }); }
-    case 'POST connect': { const n = networks[arg]; const b = await body(); return n?.start && !b.token ? { url: await startConnect(env, arg, b) } : { connected: await connectWith(env, arg, b) }; }
+    case 'PUT oneclick': return saveHostedKey(env, (await body()).key);
+    case 'POST connect': { const n = networks[arg]; const b = await body(); if (b.oneClick) return connectHosted(env, arg); return n?.start && !b.token ? { url: await startConnect(env, arg, b) } : { connected: await connectWith(env, arg, b) }; }
     case 'DELETE accounts': return removeAccount(env, arg);
     case 'POST accounts': return syncAccount(env, arg);
     case 'GET posts': return listPosts(env, { status: q.get('status') ?? undefined, from: Number(q.get('from')) || undefined, to: Number(q.get('to')) || undefined, limit: 300 });
@@ -115,9 +117,11 @@ const site = {
       const mine = await signedIn(req, env);
       if (path.startsWith('/oauth/callback/')) {
         if (!mine) return loginPage(path + url.search);
-        const why = url.searchParams.get('error_description') ?? url.searchParams.get('error');
+        const why = url.searchParams.get('error_message') ?? url.searchParams.get('error_description') ?? url.searchParams.get('error');
         if (why) throw new UserError(`The network said: ${why}`);
-        await finishConnect(env, path.slice(16), url.searchParams.get('state') ?? '', url.searchParams.get('code') ?? '');
+        const state = url.searchParams.get('state') ?? '';
+        if (path === '/oauth/callback/zernio') await finishConnectHosted(env, state);
+        else await finishConnect(env, path.slice(16), state, url.searchParams.get('code') ?? '');
         return new Response(null, { status: 303, headers: { Location: '/#accounts' } });
       }
       if (path.startsWith('/api/')) {

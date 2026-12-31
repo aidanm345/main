@@ -1,6 +1,7 @@
 // The Claude connector: MCP over streamable HTTP, answered statelessly with plain JSON.
 import { getTz, setTz, UserError, type Env } from './core.ts';
-import { analytics, deletePost, getPost, listAccounts, listPosts, retryPost, runDue, savePost, syncAccount, type PostInput } from './service.ts';
+import { hostedNetworks } from './networks/zernio.ts';
+import { analytics, connectHosted, deletePost, getPost, listAccounts, listPosts, retryPost, runDue, savePost, syncAccount, type PostInput } from './service.ts';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const str = (description: string, extra = {}) => ({ type: 'string', description, ...extra });
@@ -17,7 +18,7 @@ const postFields = {
       title: str('Title for YouTube, and for Facebook, LinkedIn and TikTok photo posts where they show one.'),
       format: str('Instagram format. A single video is a reel by default.', { enum: ['feed', 'reel', 'story'] }),
       youtube_privacy: str('Default public.', { enum: ['public', 'unlisted', 'private'] }),
-      tiktok_privacy: str('Ask the user which one they want; the default is SELF_ONLY. TikTok only allows SELF_ONLY until the app passes its audit.', { enum: ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'] }),
+      tiktok_privacy: str('Ask the user which one they want. An account connected with one-click sign-in (one_click in list_accounts) only posts with PUBLIC_TO_EVERYONE. With the user\'s own app the default is SELF_ONLY, and TikTok allows nothing else until that app passes its audit.', { enum: ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'] }),
     },
   },
 };
@@ -39,6 +40,10 @@ const tools = (ctx: ExecutionContext): Record<string, Tool> => ({
   list_accounts: {
     title: 'List connected accounts', description: 'The social accounts connected to Postdeck, their ids and whether any needs reconnecting. Also gives the user\'s time zone and the link where accounts are added.', annotations: read, input: {},
     run: async env => ({ timezone: await getTz(env), now: new Date().toISOString(), connect_more_at: `${env.BASE_URL}/#accounts`, accounts: await listAccounts(env) }),
+  },
+  connect_account: {
+    title: 'Get a sign-in link', description: 'A link the user opens to sign in to a social network and connect it to Postdeck. Give them the link; never ask for their password. It works for one hour. Afterwards check list_accounts. Bluesky and Mastodon are connected on the Accounts page instead.', annotations: write,
+    input: { network: str('Which network.', { enum: hostedNetworks }) }, required: ['network'], run: (env, a) => connectHosted(env, a.network),
   },
   create_post: {
     title: 'Create, schedule or publish a post', description: 'Write a post for one or more accounts, then publish it now, schedule it, or save it as a draft. Publishing is public: use "now" or a time only when the user has asked for it to go out. Otherwise save a draft.', annotations: write,
